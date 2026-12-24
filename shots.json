@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=1" }
+  { "name": "1-cover.jpg", "query": "?shot=cover&seed=1" },
+  { "name": "2-decision.jpg", "query": "?shot=decision&seed=1" },
+  { "name": "3-transform.jpg", "query": "?shot=transform&seed=1" },
+  { "name": "4-continent.jpg", "query": "?shot=continent&seed=1" }
 ]
