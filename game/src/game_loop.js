@@ -1,45 +1,14 @@
-import {size,clamp,dist,cliff,states} from './world_blueprint.js'
+import {size,clamp,dist,cliff,states,inland,biomes} from './world_blueprint.js'
 import {rivers,forks,point,nearest} from './river_network.js'
-import {solve,water} from './hydrology_sim.js'
+import {solve,advance} from './hydrology_sim.js'
 import {travel,traffic} from './traversal_and_traffic.js'
 import {ecology,explore,puzzles} from './ecology_and_ruins.js'
 import {pivot} from './weir_decisions.js'
-import {progress} from './quest_contracts.js'
+import {progress,contracts} from './quest_contracts.js'
 import {render} from './terrain_renderer.js'
 import {hud} from './hud_and_atlas.js'
-function audio(g){
- let ac,filter,gain
- g.sound=kind=>{
-  try{
-   if(!ac){
-    ac=new AudioContext()
-    const buffer=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate)
-    const samples=buffer.getChannelData(0)
-    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
-    const src=ac.createBufferSource();src.buffer=buffer;src.loop=true
-    filter=ac.createBiquadFilter();filter.type='bandpass'
-    gain=ac.createGain();gain.gain.value=.03
-    src.connect(filter).connect(gain).connect(ac.destination);src.start()
-   }
-   if(ac.state==='suspended')ac.resume().catch(()=>{})
-   if(!kind)return
-   const osc=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime
-   const gate=kind==='gate'
-   osc.type=gate?'triangle':'sine'
-   osc.frequency.value=gate?195:[523,587,659,784,880][Object.keys(g.visited).length%5]
-   if(gate)osc.frequency.exponentialRampToValueAtTime(38,t+.23)
-   v.gain.value=gate?.4:.1;v.gain.exponentialRampToValueAtTime(.0001,t+.6)
-   osc.connect(v).connect(ac.destination);osc.start();osc.stop(t+.61)
-  }catch{}
- }
- g.ambient=()=>{
-  if(!filter||!gain)return
-  const {r,d}=nearest(g.p),i=d>270?0:states.indexOf(water(g,r).state)
-  filter.frequency.setTargetAtTime([780,1400,180,5600][i],ac.currentTime,.3)
-  filter.Q.value=i===0?14:1
-  gain.gain.setTargetAtTime([.04,.065,.25,.045][i],ac.currentTime,.3)
- }
-}
+import {audio} from './sound_engine.js'
+import {species} from './species_registry.js'
 function validate(g){
  const lines=[]
  function check(label,ok){
@@ -53,23 +22,39 @@ function validate(g){
  check('fork vertices',forks.every(f=>rivers.filter(r=>r.a===f).length===2&&dist(g.sites[f.id],f)===0))
  check('channel placement',g.sites.every(s=>dist(s,point(rivers[s.channelId],s.t,s.bankOffset))<.01&&(s.kind==='Weir'||nearest(s).d>150)))
  check('cliff clearance',g.sites.every(s=>!cliff(s,90)))
+ check('inland landmarks',g.sites.every(s=>inland(s)))
+ check('census',[biomes,forks,rivers,g.sites,species,contracts].every((list,i)=>list.length===[7,10,20,64,36,24][i]))
  document.querySelector('#status').textContent=lines.join('\n')
 }
 function stage(g){
  const cover=g.shot==='cover',wide=g.shot==='continent'
  g.time=3.5
- if(g.shot!=='decision')g.settings[1]=0
+ if(cover||wide)g.settings[1]=0
  g.water=solve(g.settings)
- g.cam=cover?{x:3350,y:4060,z:.46}:wide?{x:6520,y:4760,z:.073}:{x:4800,y:1710,z:.42}
- const r=rivers[cover?8:2],t=cover?.227:.275
+ g.cam=cover?{x:3350,y:4060,z:.46}:wide?{x:7600,y:4980,z:.069}:{x:4800,y:1810,z:.42}
+ const r=rivers[cover?8:2],t=cover?.182:.275
  Object.assign(g.p,point(r,t),{angle:.61,boat:true})
- if(g.shot==='decision'){g.focus=1;Object.assign(g.p,point(rivers[3],.155),{angle:-.68})}
- if(g.shot==='transform')g.waves=[{r,t}]
+ if(g.shot==='decision'){
+  g.focus=1
+  g.moored={...point(rivers[3],.084),r:3,t:.084,angle:-.78}
+  Object.assign(g.p,point(rivers[3],.084,-226),{boat:false})
+ }
+ if(g.shot==='transform'){
+  pivot(g,1,0)
+  advance(g,r.distance[46]/550)
+  travel(g,0,0,0)
+ }
  for(const i of [1,2,3,8,9,10])g.surveyed[i]=true
  if(wide){
-  g.record=g.charter=true
-  for(const f of forks.slice(0,6))g.set[f.id]=true
+  for(const f of forks.slice(0,6))g.set[f.id]=g.unlocked[f.id]=true
   for(const s of g.sites.slice(0,42))g.visited[s.id]=true
+  for(const s of species.filter((_,i)=>i%4!==3))g.seen[s.name]=true
+  for(const s of g.sites.filter(s=>s.kind==='Ruin').slice(0,5)){
+   g.dials[s.id]=2;g.relics[s.id]=true
+  }
+  g.route=[...rivers[3].path,...rivers[10].path,...rivers[9].path.slice().reverse(),
+   ...rivers[8].path,...rivers[14].path.slice(0,29)]
+  Object.assign(g.p,g.route.at(-1))
   progress(g)
  }
 }
@@ -114,8 +99,9 @@ function controls(g,canvas){
   g.sound();g.held[k]=true
   if(k==='escape'){g.focus=null;g.record=g.atlas=g.reset=false}
   if(k==='r'){g.record=!g.record;g.reset=false}
+  if(k==='q')g.job=((g.job??contracts.findIndex(q=>!g.done[q.id]))+1)%contracts.length
   if(g.record)return
-  if(k==='m')g.atlas=!g.atlas
+  if(k==='m'){g.atlas=!g.atlas;g.focus=null}
   if(k==='v')g.zoom=g.zoom===1?.43:1
   if(k==='e'){g.walk=null;explore(g,true)}
   if(g.focus!=null&&(k==='1'||k==='2'))pivot(g,g.focus,+k-1)
@@ -128,6 +114,7 @@ export function start(g,canvas,checks){
  const ctx=canvas.getContext('2d')
  g.say=msg=>{g.message=msg;g.until=g.time+3}
  audio(g)
+ if(g.shot)g.sound=()=>{}
  if(checks)validate(g)
  if(g.shot)stage(g)
  else{
@@ -151,20 +138,24 @@ export function start(g,canvas,checks){
    }
    if(g.focus==null)travel(g,dt,x,y)
    else g.walk=null
+   if(!g.route.length||dist(g.route.at(-1),g.p)>100){
+    g.route.push({x:g.p.x,y:g.p.y})
+    if(g.route.length>1500)g.route.shift()
+   }
    explore(g,false);puzzles(g);progress(g);g.ambient()
    if(ms-saved>2000){
     saved=ms
     const data={}
-    for(const key of 'p settings unlocked set keys visited seen dials relics chains surveyed done charter score'.split(' '))data[key]=g[key]
+    for(const key of 'p route settings unlocked set keys visited seen dials relics chains surveyed done charter score'.split(' '))data[key]=g[key]
     try{localStorage.setItem(g.slot,JSON.stringify(data))}catch{}
    }
   }
   if(!g.shot){
-   const z=g.atlas?.078:g.focus!=null?.42:g.zoom
+   const z=g.record?.069:g.atlas?.069:g.focus!=null?.42:g.zoom
    const mix=1-Math.exp(-dt*6)
    g.cam.z+=(z-g.cam.z)*mix
    for(const key of ['x','y']){
-    const target=g.atlas?size/2:g.focus!=null?forks[g.focus][key]+(key==='y'?455:0):g.p[key]
+    const target=g.record?(key==='x'?7600:4980):g.atlas?size/2:g.focus!=null?forks[g.focus][key]+(key==='y'?560:0):g.p[key]
     g.cam[key]+=(target-g.cam[key])*mix
    }
   }else traffic(g,0)

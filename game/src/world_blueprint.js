@@ -13,6 +13,26 @@ export const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 export const levels=[835,1750,3430,4600,7480]
 export const lip=(x,y)=>y+53*Math.sin(x/177)+22*Math.cos(x/64)
 export const cliff=(p,pad=30)=>levels.some(y=>Math.abs(p.y-lip(p.x,y)-14)<pad)
+// Rounded headlands, bays and small inlets shared by the atlas and terrain.
+export const shore=Array.from({length:480},(_,i)=>{
+ const a=i*Math.PI/240
+ const radial=1-.092*Math.sin(3*a+.6)**2-.052*Math.sin(7*a)**2+.018*Math.sin(21*a)+.012*Math.cos(39*a)
+ const axis=v=>4800+4770*Math.sign(v)*Math.abs(v)**.48*radial
+ const x=axis(Math.cos(a)),y=axis(Math.sin(a))
+ return [x,y<1100?y*(.45+.55*clamp((y-750)/350,0,1)):y]
+})
+export function inland(p,pad=0){
+ let inside=false
+ for(let i=0;i<shore.length;i++){
+  const [x,y]=shore[i],[u,v]=shore[(i+1)%shore.length]
+  if((y>p.y)!==(v>p.y)&&x+(u-x)*(p.y-y)/(v-y)>p.x)inside=!inside
+  if(pad){
+   const t=clamp(((p.x-x)*(u-x)+(p.y-y)*(v-y))/((u-x)**2+(v-y)**2),0,1)
+   if(Math.hypot(p.x-x-t*(u-x),p.y-y-t*(v-y))<pad)return false
+  }
+ }
+ return inside
+}
 export function biome(x,y){
  x+=135*Math.sin(y/290)+65*Math.sin(y/88)
  if(y<960+120*Math.cos(x/530))return 0

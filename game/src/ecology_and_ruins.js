@@ -1,25 +1,28 @@
 import {species} from './species_registry.js'
 import {point,rivers} from './river_network.js'
 import {dist} from './world_blueprint.js'
+import {localWater} from './hydrology_sim.js'
 export function ecology(g,dt){
  g.animals=[]
  for(const r of rivers){
-  const state=g.water[r.id].state
-  const pool=species.filter(s=>s.state===state)
   for(let i=0;i<9;i++){
-   const s=pool[(i+r.id)%pool.length], t=.11+i*.095
+   const t=.11+i*.095,state=localWater(g,r,t).state
+   const s=species.find(s=>s.state===state&&s.i===(i+r.id)%9)
    const alarm=g.waves.some(w=>w.r===r&&Math.abs(t-w.t)<.12)
    const phase=g.time*2+i*7+r.id
    const offset=[160+85*Math.sin(phase),65*Math.cos(phase),42*Math.cos(phase),88+12*Math.cos(phase/3)][s.type]
    const p=point(r,t+.013*Math.sin(phase),(-1)**i*(offset+(alarm?190:0)))
-   if(dist(g.p,p)<152)g.seen[s.name]=true
+   if(!g.shot&&!g.record&&!g.atlas&&!g.seen[s.name]&&dist(g.p,p)<185){
+    g.seen[s.name]=true;g.discovery='Field notes   +   '+s.name
+    g.discoveryUntil=g.time+2.5;g.sound('find')
+   }
    if(s.type!==2||Math.sin(phase)>-.5)g.animals.push({...p,s,phase,alarm})
   }
  }
 }
 export function explore(g,action){
  const p=g.p
- g.near=g.sites.find(s=>dist(s,p)<(s.kind==='Weir'?165:146))
+ g.near=g.sites.filter(s=>dist(s,p)<(s.kind==='Weir'?165:146)).sort((a,b)=>dist(a,p)-dist(b,p))[0]
  const s=g.near
  g.hint=''
  if(!s)return
@@ -32,11 +35,11 @@ export function explore(g,action){
   if(action)g.focus=s.id
  }
  if(s.kind!=='Ruin')return
- if(g.water[s.channelId].flow){
-  g.hint=s.name+'   /   Drain this branch'
+ if(localWater(g,rivers[s.channelId],s.t).flow){
+  g.hint=s.name+'   /   '+(g.chains[s.id]?'Spillway restored':g.relics[s.id]?'Sail past the ruins':'Drain this branch')
   return
  }
- if(g.relics[s.id])return
+ if(g.relics[s.id]){g.hint=s.name+'   /   Refill and sail past';return}
  const step=g.dials[s.id]||0
  const offset=[-78,78,0][step]
  const close=Math.abs(p.x-s.x-offset)<42&&Math.abs(p.y-s.y)<90
@@ -48,8 +51,8 @@ export function explore(g,action){
  }
 }
 export function puzzles(g){
- for(const s of g.sites.filter(s=>s.kind==='Ruin').slice(0,3)){
-  if(g.relics[s.id]&&!g.chains[s.id]&&g.p.boat&&dist(g.p,point(rivers[s.channelId],s.t))<115){
+ for(const s of g.sites){
+  if(s.kind==='Ruin'&&g.relics[s.id]&&!g.chains[s.id]&&g.p.boat&&localWater(g,rivers[s.channelId],s.t).flow&&dist(g.p,point(rivers[s.channelId],s.t))<115){
    g.chains[s.id]=true;g.keys+=2;g.say('Ancient spillway reopened   +2 keys')
   }
  }
