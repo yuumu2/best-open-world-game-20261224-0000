@@ -30,18 +30,20 @@ function stage(g){
  const cover=g.shot==='cover',wide=g.shot==='continent'
  g.time=3.5
  if(cover||wide)g.settings[1]=0
+ if(cover){
+  g.settings[4]=1
+  g.unlocked[4]=true
+ }
  g.water=solve(g.settings)
- g.cam=cover?{x:3350,y:4060,z:.46}:wide?{x:7600,y:4980,z:.069}:{x:4800,y:1810,z:.42}
- const r=rivers[cover?8:2],t=cover?.182:.275
- Object.assign(g.p,point(r,t),{angle:.61,boat:true})
+ g.cam=cover?{x:3050,y:4360,z:.37}:wide?{x:7980,y:5000,z:.075}:{x:4800,y:1810,z:.42}
  if(g.shot==='decision'){
   g.focus=1
   g.moored={...point(rivers[3],.084),r:3,t:.084,angle:-.78}
   Object.assign(g.p,point(rivers[3],.084,-226),{boat:false})
  }
- if(g.shot==='transform'){
-  pivot(g,1,0)
-  advance(g,r.distance[46]/550)
+ if(cover||g.shot==='transform'){
+  pivot(g,cover?4:1,0)
+  advance(g,g.ride.r.distance[cover?37:46]/550)
   travel(g,0,0,0)
  }
  for(const i of [1,2,3,8,9,10])g.surveyed[i]=true
@@ -160,7 +162,10 @@ export function start(g,canvas,checks){
    }
   }else traffic(g,0)
   ecology(g,dt)
+  ctx.save()
+  if(g.shot)ctx.translate(0,40)
   render(ctx,g);hud(ctx,g)
+  ctx.restore()
   if(!g.shot)requestAnimationFrame(frame)
  }
  frame(0)

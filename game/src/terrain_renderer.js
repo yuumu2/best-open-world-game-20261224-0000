@@ -164,9 +164,9 @@ function channel(g,r,wet,end){
 }
 export function render(ctx,g){
  c=ctx
- const {x,y,z}=g.cam,half=640/z,tall=360/z
+ const {x,y,z}=g.cam,half=640/z,tall=(g.shot?400:360)/z
  const visible=p=>Math.abs(p.x-x)<half+330&&Math.abs(p.y-y)<tall+330
- c.save();rect(0,0,1280,720,'#275966')
+ c.save();rect(0,g.shot?-40:0,1280,g.shot?800:720,'#275966')
  c.translate(640,360);c.scale(z,z);c.translate(-x,-y);c.lineJoin=c.lineCap='round'
  const scale=z<.26?.125:z<.72?.5:1,span=512/scale
  c.save()
@@ -187,7 +187,9 @@ export function render(ctx,g){
   const {branches,future}=preview(g,id)
   for(const r of branches){
    const col=future[r.id].flow?'#66fff4':'#ffe466'
-   line(r.path,col+'55',72);line(r.path,col,18)
+   line(r.path,col+'55',72)
+   if(g.shot)line(r.path,ink,34)
+   line(r.path,col,g.shot?24:18)
    c.setLineDash([25,30]);line(r.path,paper,6);c.setLineDash([])
   }
  }
